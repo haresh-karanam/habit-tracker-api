@@ -87,3 +87,32 @@ def test_delete_habit_removes_checkins(client):
     assert client.delete(f"/habits/{hid}").status_code == 204
     assert client.get(f"/habits/{hid}").status_code == 404
     assert client.get("/habits").json()["habits"] == []
+
+
+def test_paginated_list_keeps_counts_and_moves_past_deleted_cursor(client):
+    ids = [make_habit(client, f"habit {i}") for i in range(4)]
+    assert client.post(f"/habits/{ids[1]}/checkins", json={"day": date.today().isoformat()}).status_code == 201
+    first = client.get("/habits", params={"limit": 2}).json()
+    assert [row["id"] for row in first["habits"]] == ids[:2]
+    assert [row["checkins"] for row in first["habits"]] == [0, 1]
+    assert first["next_after_id"] == ids[1]
+    assert client.delete(f"/habits/{ids[1]}").status_code == 204
+    last = client.get("/habits", params={"limit": 2, "after_id": first["next_after_id"]}).json()
+    assert [row["id"] for row in last["habits"]] == ids[2:]
+    assert last["next_after_id"] is None
+    assert client.get("/habits", params={"after_id": ids[-1]}).json() == {"habits": [], "next_after_id": None}
+
+
+def test_cursor_only_defaults_to_25_without_changing_legacy_response(client):
+    ids = [make_habit(client, f"habit {i}") for i in range(26)]
+    page = client.get("/habits?after_id=0").json()
+    assert [r["id"] for r in page["habits"]] == ids[:25]
+    assert page["next_after_id"] == ids[24]
+    legacy = client.get("/habits").json()
+    assert list(legacy) == ["habits"] and len(legacy["habits"]) == 26
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"limit": "bad"},
+                                    {"after_id": -1}, {"after_id": 2**63}])
+def test_invalid_page_parameters(client, params):
+    assert client.get("/habits", params=params).status_code == 422
