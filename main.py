@@ -22,7 +22,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 import streaks
@@ -83,8 +83,20 @@ def create_habit(body: HabitIn):
 
 
 @app.get("/habits")
-def list_habits():
+def list_habits(limit: int | None = Query(default=None, ge=1, le=100),
+                after_id: int | None = Query(default=None, ge=0, le=2**63 - 1)):
+    paged = limit is not None or after_id is not None
+    size = limit if limit is not None else 25
     with get_db() as db:
+        if paged:
+            # Pick a bounded page before counting check-ins. The extra row
+            # tells us whether to return another cursor, even across ID gaps.
+            rows = db.execute("""SELECT h.id, h.name,
+                             (SELECT COUNT(*) FROM checkins c WHERE c.habit_id = h.id) AS checkins
+                             FROM habits h WHERE h.id > ? ORDER BY h.id LIMIT ?""",
+                              (after_id or 0, size + 1)).fetchall()
+            return {"habits": [dict(r) for r in rows[:size]],
+                    "next_after_id": rows[size - 1]["id"] if len(rows) > size else None}
         rows = db.execute("""SELECT h.id, h.name, COUNT(c.day) AS checkins
                              FROM habits h LEFT JOIN checkins c ON c.habit_id = h.id
                              GROUP BY h.id ORDER BY h.id""").fetchall()
