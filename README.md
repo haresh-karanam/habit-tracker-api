@@ -24,7 +24,7 @@ Tests (offline, no server needed):
 
 ```bash
 pip install pytest
-python -m pytest tests/ -q     # 15 passed
+python -m pytest tests/ -q     # run the offline suite
 ```
 
 ## The API
@@ -50,6 +50,20 @@ POST /habits/1/checkins {"day": "2026-12-14"}   -> 409 (duplicate)
 GET  /habits/1/stats                            -> {"total_checkins": 2, "current_streak": 2, "longest_streak": 2, "last_7_days": 2}
 ```
 
+## Page through the habit list
+
+`GET /habits` without query parameters still returns the whole list in the original response format. For a page, request `GET /habits?limit=2`, then pass the returned `next_after_id` as `after_id` on the next request. Keep requesting pages until the cursor is `null`.
+
+```bash
+curl 'http://127.0.0.1:8000/habits?limit=2'
+# If the response returns next_after_id: 2:
+curl 'http://127.0.0.1:8000/habits?limit=2&after_id=2'
+```
+
+Page size is 1–100, or 25 if you supply only `after_id`. Results are sorted by habit ID. The cursor is an exclusive lower bound and still works if the habit at that ID is deleted. This is a live list, not a snapshot: newly created habits can appear on later pages. An empty or final page returns `null` as its next cursor. Check-in counts are included on every page.
+
+The assistant tested this update on 19 December 2026 on Linux with Python 3.10.12, using isolated SQLite databases. The API is intended for local use and does not have authentication.
+
 ## How the streaks work
 
 The date arithmetic lives in `streaks.py` as pure functions, unit-tested without the web layer. Current streak counts consecutive done days ending today, or ending yesterday if today is not checked in yet (the day is still in progress); a gap before that resets it to zero. Longest streak is the best run anywhere in the history.
@@ -63,7 +77,7 @@ Honest caveat: streaks use the server's local calendar, so a check-in near midni
 | `main.py` | the FastAPI app: routes, validation, SQLite storage |
 | `streaks.py` | streak arithmetic as pure functions |
 | `tests/test_streaks.py` | 7 unit tests for the streak math (gaps, ties, double check-ins) |
-| `tests/test_api.py` | 8 HTTP tests against a temporary database: every route and every rejection |
+| `tests/test_api.py` | HTTP tests against temporary databases: routes, validation and pagination |
 | `requirements.txt` | fastapi, uvicorn, httpx (httpx is for the test client) |
 
 ## Assistance and attribution
