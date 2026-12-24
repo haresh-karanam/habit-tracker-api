@@ -1,9 +1,9 @@
 """Unit tests for the streak arithmetic: pure functions, no web or database."""
 import sys
-
-import pytest
 from datetime import date, timedelta
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streaks
