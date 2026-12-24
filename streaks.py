@@ -11,6 +11,8 @@ Definitions:
   older with a gap resets it to zero.
 - Longest streak: the best run of consecutive done days anywhere in the
   history.
+- Calendar window: the last N calendar days ending today, each marked done or
+  not, for a per-day view of a habit.
 
 Honest caveat: streaks are computed in the server's local calendar. A
 check-in near midnight in another timezone lands on the server's date.
@@ -61,4 +63,28 @@ def stats(days: list[date], today: date | None = None) -> dict:
         "current_streak": current_streak(days, today),
         "longest_streak": longest_streak(days),
         "last_7_days": sum(1 for d in set(days) if week_ago <= d <= today),
+    }
+
+
+def calendar_window(days: list[date], today: date | None = None, length: int = 14) -> dict:
+    """The last `length` calendar days ending today, each marked done or not.
+
+    Oldest day first. Check-ins outside the window (older, or in the future)
+    are ignored, and duplicate check-ins count once.
+    """
+    if length < 1:
+        raise ValueError("length must be at least 1")
+    today = today or date.today()
+    done = set(days)
+    start = today - timedelta(days=length - 1)
+    window = []
+    for offset in range(length):
+        day = start + timedelta(days=offset)
+        window.append({"day": day.isoformat(), "done": day in done})
+    return {
+        "start": start.isoformat(),
+        "end": today.isoformat(),
+        "days_total": length,
+        "days_done": sum(1 for item in window if item["done"]),
+        "days": window,
     }
