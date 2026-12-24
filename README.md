@@ -83,13 +83,15 @@ curl 'http://127.0.0.1:8000/habits/1/calendar?days=3'
 
 Real run against the live server (24 December 2026), one habit checked in on 22, 23 and 24 December:
 
-```
-GET /habits/1/calendar            -> {"start":"2026-12-11","end":"2026-12-24","days_total":14,"days_done":3,...}
-GET /habits/1/calendar?days=3     -> days_done 3, all three marked done
-GET /habits/1/calendar?days=91    -> 422
-GET /habits/99/calendar           -> 404
-GET /habits/1/stats               -> {"total_checkins": 3, "current_streak": 3, "longest_streak": 3, "last_7_days": 3}
-```
+| request | result |
+|---|---|
+| `GET /habits/1/calendar` | `start` 2026-12-11, `end` 2026-12-24, `days_total` 14, `days_done` 3 |
+| `GET /habits/1/calendar?days=3` | `days_done` 3, all three days marked done |
+| `GET /habits/1/calendar?days=7` | `start` 2026-12-18, `days_done` 3 |
+| `GET /habits/1/calendar?days=91` | 422 |
+| `GET /habits/1/calendar?days=0` | 422 |
+| `GET /habits/99/calendar` | 404 |
+| `GET /habits/1/stats` | `total_checkins` 3, `current_streak` 3, `longest_streak` 3, `last_7_days` 3 |
 
 The assistant added and tested the calendar endpoint on 24 December 2026 on Linux with Python 3.10.12 and FastAPI 0.162.5: the 33 offline tests pass, and the run above was against a live server.
 
