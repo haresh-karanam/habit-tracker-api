@@ -116,3 +116,37 @@ def test_cursor_only_defaults_to_25_without_changing_legacy_response(client):
                                     {"after_id": -1}, {"after_id": 2**63}])
 def test_invalid_page_parameters(client, params):
     assert client.get("/habits", params=params).status_code == 422
+
+
+def test_calendar_defaults_to_fourteen_days_ending_today(client):
+    hid = make_habit(client)
+    today = date.today()
+    for d in (today, today - timedelta(days=3)):
+        assert client.post(f"/habits/{hid}/checkins", json={"day": d.isoformat()}).status_code == 201
+    body = client.get(f"/habits/{hid}/calendar").json()
+    assert body["days_total"] == 14 and len(body["days"]) == 14
+    assert body["start"] == (today - timedelta(days=13)).isoformat()
+    assert body["end"] == today.isoformat()
+    assert body["days"][-1] == {"day": today.isoformat(), "done": True}
+    assert sum(item["done"] for item in body["days"]) == body["days_done"] == 2
+
+
+def test_calendar_custom_length_agrees_with_stats(client):
+    hid = make_habit(client)
+    today = date.today()
+    for d in (today, today - timedelta(days=5), today - timedelta(days=40)):
+        assert client.post(f"/habits/{hid}/checkins", json={"day": d.isoformat()}).status_code == 201
+    short = client.get(f"/habits/{hid}/calendar", params={"days": 7}).json()
+    long = client.get(f"/habits/{hid}/calendar", params={"days": 60}).json()
+    assert short["days_done"] == 2 and long["days_done"] == 3
+    assert client.get(f"/habits/{hid}/stats").json()["total_checkins"] == 3
+
+
+def test_calendar_unknown_habit_404(client):
+    assert client.get("/habits/999/calendar").status_code == 404
+
+
+@pytest.mark.parametrize("days", [0, -1, 91, "abc", 1.5])
+def test_calendar_rejects_bad_length(client, days):
+    hid = make_habit(client)
+    assert client.get(f"/habits/{hid}/calendar", params={"days": days}).status_code == 422
