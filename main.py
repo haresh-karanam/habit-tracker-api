@@ -1,6 +1,7 @@
 """habit-tracker-api: a small REST API for daily habits, built with FastAPI and SQLite.
 
-Create habits, check in once per day, and read streak statistics per habit.
+Create habits, check in once per day, and read streak statistics and a
+per-day calendar view per habit.
 Storage is a single SQLite file (path from the HABIT_DB environment variable,
 default habits.db), so it runs fully offline with no external services.
 
@@ -139,3 +140,11 @@ def habit_stats(habit_id: int):
     with get_db() as db:
         _habit_or_404(db, habit_id)
         return streaks.stats(_days(db, habit_id))
+
+
+@app.get("/habits/{habit_id}/calendar")
+def habit_calendar(habit_id: int, days: int = Query(default=14, ge=1, le=90)):
+    """The last `days` calendar days for this habit, oldest first."""
+    with get_db() as db:
+        _habit_or_404(db, habit_id)
+        return streaks.calendar_window(_days(db, habit_id), length=days)
