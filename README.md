@@ -37,6 +37,7 @@ python -m pytest tests/ -q     # run the offline suite
 | DELETE | `/habits/{id}` | delete a habit and its check-ins |
 | POST | `/habits/{id}/checkins` | check in a day (`{"day": "2026-12-14"}`), returns updated stats |
 | GET | `/habits/{id}/stats` | total check-ins, current streak, longest streak, last 7 days |
+| GET | `/habits/{id}/calendar` | the last N days (default 14) marked done or not, for a per-day view |
 
 Rules: names must be non-blank, one check-in per habit per day (a repeat returns 409, enforced by a UNIQUE constraint so a racing double submit cannot create two), future dates return 422, unknown habits return 404.
 
@@ -64,6 +65,34 @@ Page size is 1–100, or 25 if you supply only `after_id`. Results are sorted by
 
 The assistant tested this update on 19 December 2026 on Linux with Python 3.10.12, using isolated SQLite databases. The API is intended for local use and does not have authentication.
 
+## Calendar view
+
+`GET /habits/{id}/calendar` returns the last 14 calendar days for one habit, oldest first, each day marked done or not. It is the data a small calendar strip or heatmap needs, without the client having to reconstruct dates from check-in rows.
+
+```bash
+curl 'http://127.0.0.1:8000/habits/1/calendar?days=3'
+```
+
+```json
+{"start":"2026-12-22","end":"2026-12-24","days_total":3,"days_done":3,
+ "days":[{"day":"2026-12-22","done":true},{"day":"2026-12-23","done":true},
+         {"day":"2026-12-24","done":true}]}
+```
+
+`days` is 1-90 and defaults to 14, so the response stays bounded. The window always ends today on the server's calendar, the same clock the streaks use. Check-ins older than the window are left out of `days` but still count in `/stats`; days with no check-in appear with `done: false`. A request for an unknown habit returns 404, and an out-of-range `days` returns 422.
+
+Real run against the live server (24 December 2026), one habit checked in on 22, 23 and 24 December:
+
+```
+GET /habits/1/calendar            -> {"start":"2026-12-11","end":"2026-12-24","days_total":14,"days_done":3,...}
+GET /habits/1/calendar?days=3     -> days_done 3, all three marked done
+GET /habits/1/calendar?days=91    -> 422
+GET /habits/99/calendar           -> 404
+GET /habits/1/stats               -> {"total_checkins": 3, "current_streak": 3, "longest_streak": 3, "last_7_days": 3}
+```
+
+The assistant added and tested the calendar endpoint on 24 December 2026 on Linux with Python 3.10.12 and FastAPI 0.162.5: the 33 offline tests pass, and the run above was against a live server.
+
 ## How the streaks work
 
 The date arithmetic lives in `streaks.py` as pure functions, unit-tested without the web layer. Current streak counts consecutive done days ending today, or ending yesterday if today is not checked in yet (the day is still in progress); a gap before that resets it to zero. Longest streak is the best run anywhere in the history.
@@ -76,8 +105,8 @@ Honest caveat: streaks use the server's local calendar, so a check-in near midni
 |---|---|
 | `main.py` | the FastAPI app: routes, validation, SQLite storage |
 | `streaks.py` | streak arithmetic as pure functions |
-| `tests/test_streaks.py` | 7 unit tests for the streak math (gaps, ties, double check-ins) |
-| `tests/test_api.py` | HTTP tests against temporary databases: routes, validation and pagination |
+| `tests/test_streaks.py` | 10 unit tests for the streak math and the calendar window (gaps, ties, double check-ins, days outside the window) |
+| `tests/test_api.py` | 23 HTTP tests against temporary databases: routes, validation, pagination and the calendar endpoint |
 | `requirements.txt` | fastapi, uvicorn, httpx (httpx is for the test client) |
 
 ## Assistance and attribution
